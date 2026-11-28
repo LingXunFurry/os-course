@@ -1,57 +1,56 @@
-# OS Labs 使用指南
+# 操作系统课程设计：截至 lab4
 
-## 小组快速开始
+这个分支是小组的阶段检查点。已完成 QEMU 上的 lab1、lab2 和 lab4。lab5 及以后的目录继承课程原始代码，阶段仿真源码到 lab4 为止。
 
-在线浏览用 GitHub 网页，克隆和同步代码用 Git。要自己构建和运行实验，请再安装 Docker Desktop 并启动 Linux 引擎。以下步骤适用于 Windows x64。AArch64 交叉编译器、CMake 和 Python 已包含在课程镜像内，QEMU、GDB 和设备树工具也在同一个容器中安装。[Docker Desktop 安装说明](https://docs.docker.com/desktop/setup/install/windows-install/)
+| 实验 | 本分支的验收输出 |
+| --- | --- |
+| lab1 | 启动后打印 AArch64 Bare Metal - LOCAL-TEST |
+| lab2 | 四种格式输出为 formats: -7 7 2a miniEuler，长行截断到 511 字节 |
+| lab4 | EC=0x15，调用号 1 打印目标字符串，调用号 2 显示未实现 |
 
-### 1. 克隆仓库并创建容器
+## 下载本阶段代码
 
-第一次配置时，在 **Windows PowerShell** 逐行执行。以下克隆方式会按需下载文件，先取八个 lab 和组内仿真源码。课程自带的 76 MiB `mk_tf_img/fw/initrd` 属于开发板镜像目录。需要在实物板上实验时，可以在仓库中执行 `git sparse-checkout disable` 下载完整文件。[Git 稀疏检出说明](https://git-scm.com/docs/git-sparse-checkout)
+在 Windows PowerShell 执行：
 
 ```powershell
-git clone --filter=blob:none --sparse --branch main https://github.com/LingXunFurry/os-course.git
-Set-Location -LiteralPath '.\os-course'
-git sparse-checkout set lab1 lab2 lab4 lab5 lab6 lab7 lab8 lab10 qemu-work
+git clone --filter=blob:none --sparse --branch lab4-complete https://github.com/LingXunFurry/os-course.git os-course-lab4
+Set-Location -LiteralPath '.\os-course-lab4'
+git sparse-checkout set lab1 lab2 lab4 qemu-work
 ```
 
-已经克隆的同学直接打开自己的仓库目录。运行 `docker version`，看到 `Server` 信息后再拉取镜像。
+下一次同步时，在 os-course-lab4 目录执行 git pull --ff-only。已有同名目录时，可给克隆目录另取名字。
+
+## 启动这个目录的容器
+
+先开启 Docker Desktop。第一次在新克隆目录里运行以下命令，创建名为 os-course-lab4 的容器。这个名字和挂载路径用于区分其他实验目录。
 
 ```powershell
-docker version
 $repo = (Get-Location).Path
 $image = 'swr.cn-north-4.myhuaweicloud.com/openeuler-embedded/uniproton:v004'
 docker pull $image
-docker run -d --name os-course --mount "type=bind,source=$repo,target=/home/uniproton" --workdir /home/uniproton --entrypoint /bin/bash $image -c 'exec sleep infinity'
-docker exec --user 0 os-course dnf -y install qemu-system-aarch64 gdb dtc
-docker exec -it os-course /bin/bash
+docker run -d --name os-course-lab4 --mount "type=bind,source=$repo,target=/home/uniproton" --workdir /home/uniproton --entrypoint /bin/bash $image -c 'exec sleep infinity'
+docker exec --user 0 os-course-lab4 dnf -y install qemu-system-aarch64 gdb dtc
+docker exec -it os-course-lab4 /bin/bash
 ```
 
-最后一条会进入容器的 **Bash**。下次使用时，在 PowerShell 执行 `docker start os-course` 和 `docker exec -it os-course /bin/bash` 即可。输入 `exit` 回到 PowerShell。
+下次使用 Docker 时，在 PowerShell 执行 docker start os-course-lab4，然后 docker exec -it os-course-lab4 /bin/bash。
 
-### 2. 在容器内跑通 lab1
+## 编译并检查三个实验
 
-在 **容器 Bash** 逐行执行。脚本会把 `lab1/src/` 复制为可编辑的 QEMU 版本。已有副本时，直接进入 `/home/uniproton/qemu-work/lab1`，从构建命令继续。
+在容器 Bash 里执行。第一次可以直接编译仓库内的 qemu-work 源码。
 
 ```bash
-python3 /home/uniproton/prepare-qemu-lab.py lab1
-cd /home/uniproton/qemu-work/lab1
+lab=lab4
+cd "/home/uniproton/qemu-work/$lab"
 cmake -S src -B build && cmake --build build -j 2
-ls -lh build/miniEuler.elf build/miniEuler.bin
-```
-
-看到两个编译产物后，继续在 Bash 中运行以下命令。串口出现 `AArch64 Bare Metal` 就说明环境跑通，QEMU 会在 3 秒后结束。
-
-```bash
 timeout 3s qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a53 \
   -m 128M -smp 1 -nic none -display none -monitor none -serial stdio \
   -device loader,file=build/miniEuler.elf,cpu-num=0
 ```
 
-仿真源码位于 Windows 仓库内的 `qemu-work/lab1/src/`，可以用 VS Code 编辑。准备后续实验时，把脚本参数换成 `lab2`、`lab4`、`lab5`、`lab6`、`lab7`、`lab8` 或 `lab10`，再进入相应副本构建。
+把 lab=lab4 改成 lab=lab1 或 lab=lab2，即可验证相应的实验。3 秒后返回 Bash 属于预期行为。
 
-### 3. 同步小组版本
-
-在 **PowerShell** 的仓库目录执行 `git switch main` 和 `git pull --ff-only`，再从最新的 `main` 开实验分支，例如 `git switch -c lab1-uart`。提交时用 `git add -- qemu-work/lab1/src/` 暂存实验源码。构建产物和本地运行日志由 `.gitignore` 排除。队友用各自的分支提交，完成后通过 Pull Request 合并。
+lab4 提交的源码停在第二个对照用例，src/main.c 使用 MOV x8, #2，预期看到 syscall number: 2 和 Unimplemented syscall.。在自己的实验分支里把 #2 改为 #1、重新构建运行，即可得到 Hello, my first system call!，两轮的 EC 均为 0x15。
 
 下方是课程原有的鲲鹏开发板说明。
 
