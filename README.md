@@ -1,46 +1,47 @@
-# 操作系统课程设计：截至 lab4
+# 操作系统课程设计：截至 lab5
 
-这个分支是小组的阶段检查点。已完成 QEMU 上的 lab1、lab2 和 lab4。lab5 及以后的目录继承课程原始代码，阶段仿真源码到 lab4 为止。
+这个分支是小组的阶段检查点。已完成 QEMU 上的 lab1、lab2、lab4 和 lab5。lab6 及以后的目录继承课程原始代码，阶段仿真源码到 lab5 为止。
 
 | 实验 | 本分支的验收输出 |
 | --- | --- |
 | lab1 | 启动后打印 AArch64 Bare Metal - LOCAL-TEST |
 | lab2 | 四种格式输出为 formats: -7 7 2a miniEuler，长行截断到 511 字节 |
 | lab4 | EC=0x15，调用号 1 打印目标字符串，调用号 2 显示未实现 |
+| lab5 | 打印 CNTFRQ_EL0=62500000 Hz 与 cycle，10 次 U64 采样单调递增（PASS），500 ms 独立 CNTPCT_EL0 窗口在 1000/500/200 Hz 下实测分别约 952/482/194 Hz |
 
 ## 下载本阶段代码
 
 在 Windows PowerShell 执行：
 
 ```powershell
-git clone --filter=blob:none --sparse --branch lab4-complete https://github.com/LingXunFurry/os-course.git os-course-lab4
-Set-Location -LiteralPath '.\os-course-lab4'
-git sparse-checkout set lab1 lab2 lab4 qemu-work
+git clone --filter=blob:none --sparse --branch main https://github.com/LingXunFurry/os-course.git os-course
+Set-Location -LiteralPath '.\os-course'
+git sparse-checkout set lab1 lab2 lab4 lab5 qemu-work
 ```
 
-下一次同步时，在 os-course-lab4 目录执行 git pull --ff-only。已有同名目录时，可给克隆目录另取名字。
+下一次同步时，在 os-course 目录执行 git pull --ff-only。已有同名目录时，可给克隆目录另取名字。
 
 ## 启动这个目录的容器
 
-先开启 Docker Desktop。第一次在新克隆目录里运行以下命令，创建名为 os-course-lab4 的容器。这个名字和挂载路径用于区分其他实验目录。
+先开启 Docker Desktop。第一次在新克隆目录里运行以下命令，创建名为 os-course 的容器。
 
 ```powershell
 $repo = (Get-Location).Path
 $image = 'swr.cn-north-4.myhuaweicloud.com/openeuler-embedded/uniproton:v004'
 docker pull $image
-docker run -d --name os-course-lab4 --mount "type=bind,source=$repo,target=/home/uniproton" --workdir /home/uniproton --entrypoint /bin/bash $image -c 'exec sleep infinity'
-docker exec --user 0 os-course-lab4 dnf -y install qemu-system-aarch64 gdb dtc
-docker exec -it os-course-lab4 /bin/bash
+docker run -d --name os-course --mount "type=bind,source=$repo,target=/home/uniproton" --workdir /home/uniproton --entrypoint /bin/bash $image -c 'exec sleep infinity'
+docker exec --user 0 os-course dnf -y install qemu-system-aarch64 gdb dtc
+docker exec -it os-course /bin/bash
 ```
 
-下次使用 Docker 时，在 PowerShell 执行 docker start os-course-lab4，然后 docker exec -it os-course-lab4 /bin/bash。
+下次使用 Docker 时，在 PowerShell 执行 docker start os-course，然后 docker exec -it os-course /bin/bash。
 
-## 编译并检查三个实验
+## 编译并检查已完成实验
 
 在容器 Bash 里执行。第一次可以直接编译仓库内的 qemu-work 源码。
 
 ```bash
-lab=lab4
+lab=lab5
 cd "/home/uniproton/qemu-work/$lab"
 cmake -S src -B build && cmake --build build -j 2
 timeout 3s qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a53 \
@@ -48,9 +49,19 @@ timeout 3s qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a53 \
   -device loader,file=build/miniEuler.elf,cpu-num=0
 ```
 
-把 lab=lab4 改成 lab=lab1 或 lab=lab2，即可验证相应的实验。3 秒后返回 Bash 属于预期行为。
+把 lab=lab5 改成 lab=lab1、lab=lab2 或 lab=lab4，即可验证相应的实验。3 秒后返回 Bash 属于预期行为。
 
 lab4 提交的源码停在第二个对照用例，src/main.c 使用 MOV x8, #2，预期看到 syscall number: 2 和 Unimplemented syscall.。在自己的实验分支里把 #2 改为 #1、重新构建运行，即可得到 Hello, my first system call!，两轮的 EC 均为 0x15。
+
+lab5 默认使用 OS_TICK_PER_SECOND=1000。若要复现受控 Tick 频率对照实验（源码不变，仅改频率参数），可使用独立构建目录传入 `-DOS_TICK_PER_SECOND=500` 或 `-DOS_TICK_PER_SECOND=200`，例如：
+
+```bash
+cd /home/uniproton/qemu-work/lab5
+cmake -S src -B /tmp/lab5-200hz -DOS_TICK_PER_SECOND=200 && cmake --build /tmp/lab5-200hz -j 2
+timeout 3s qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a53 \
+  -m 128M -smp 1 -nic none -display none -monitor none -serial stdio \
+  -device loader,file=/tmp/lab5-200hz/miniEuler.elf,cpu-num=0
+```
 
 下方是课程原有的鲲鹏开发板说明。
 
