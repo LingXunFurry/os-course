@@ -1,6 +1,6 @@
-# 操作系统课程设计：截至 lab5
+# 操作系统课程设计（截至 lab7）
 
-这个分支是小组的阶段检查点。已完成 QEMU 上的 lab1、lab2、lab4 和 lab5。lab6 及以后的目录继承课程原始代码，阶段仿真源码到 lab5 为止。
+这个分支是小组的阶段检查点。已完成 QEMU 上的 lab1、lab2、lab4、lab5、lab6 和 lab7。仿真源码位于 `qemu-work/`，顶层实验目录存放课程提供的鲲鹏板代码。
 
 | 实验 | 本分支的验收输出 |
 | --- | --- |
@@ -8,6 +8,8 @@
 | lab2 | 四种格式输出为 formats: -7 7 2a miniEuler，长行截断到 511 字节 |
 | lab4 | EC=0x15，调用号 1 打印目标字符串，调用号 2 显示未实现 |
 | lab5 | 打印 CNTFRQ_EL0=62500000 Hz 与 cycle，10 次 U64 采样单调递增（PASS），500 ms 独立 CNTPCT_EL0 窗口在 1000/500/200 Hz 下实测分别约 952/482/194 Hz |
+| lab6 | 两个同优先级任务每 5 个 Tick 轮转，低优先级任务在两者结束后运行，SIMD 上下文检查通过 |
+| lab7 | 有界生产者消费者传递 6 项，两个任务互斥更新计数到 6，双任务会合与等待错误路径检查通过 |
 
 ## 下载本阶段代码
 
@@ -16,7 +18,7 @@
 ```powershell
 git clone --filter=blob:none --sparse --branch main https://github.com/LingXunFurry/os-course.git os-course
 Set-Location -LiteralPath '.\os-course'
-git sparse-checkout set lab1 lab2 lab4 lab5 qemu-work
+git sparse-checkout set lab1 lab2 lab4 lab5 lab6 lab7 qemu-work
 ```
 
 下一次同步时，在 os-course 目录执行 git pull --ff-only。已有同名目录时，可给克隆目录另取名字。
@@ -41,7 +43,7 @@ docker exec -it os-course /bin/bash
 在容器 Bash 里执行。第一次可以直接编译仓库内的 qemu-work 源码。
 
 ```bash
-lab=lab5
+lab=lab7
 cd "/home/uniproton/qemu-work/$lab"
 cmake -S src -B build && cmake --build build -j 2
 timeout 3s qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a53 \
@@ -49,7 +51,9 @@ timeout 3s qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a53 \
   -device loader,file=build/miniEuler.elf,cpu-num=0
 ```
 
-把 lab=lab5 改成 lab=lab1、lab=lab2 或 lab=lab4，即可验证相应的实验。3 秒后返回 Bash 属于预期行为。
+把 `lab=lab7` 改成 `lab=lab1`、`lab=lab2`、`lab=lab4`、`lab=lab5` 或 `lab=lab6`，即可验证相应的实验。3 秒后返回 Bash 属于预期行为。
+
+Lab6 启动后检查三条 `PASS`，分别对应时间片轮转、优先级顺序和 SIMD 上下文。Lab7 启动后检查四条 `PASS`，对应有界队列、计数器互斥、双任务会合与信号量等待错误处理。验收细节见 [TESTS.md](TESTS.md)。
 
 lab4 提交的源码停在第二个对照用例，src/main.c 使用 MOV x8, #2，预期看到 syscall number: 2 和 Unimplemented syscall.。在自己的实验分支里把 #2 改为 #1、重新构建运行，即可得到 Hello, my first system call!，两轮的 EC 均为 0x15。
 
