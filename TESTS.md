@@ -8,6 +8,28 @@
 - 交叉编译器：`aarch64-none-elf-gcc 10.3.1 20210621`（Arm `10.3-2021.07`），CMake `3.22.0`
 - 仿真器：`qemu-system-aarch64 6.2.0 (qemu-6.2.0-110.oe2203sp3)`，参数：`-M virt,gic-version=3 -cpu cortex-a53 -m 128M -smp 1 -nic none -display none -monitor none -serial stdio -device loader,file=<elf>,cpu-num=0`
 
+## lab8：分页、地址属性、MMU/Cache 与高地址映射（`TTBR1_EL1`）
+
+| 用例 | 输入 / 条件 | 预期 | 实际输出 | 结论 |
+| :--- | :--- | :--- | :--- | :---: |
+| L8-01 交叉编译与静态产物检查 | `cmake -S src -B build && cmake --build build --verbose` | 零警告生成 ELF64 AArch64，入口 `0x40200000` | 零警告；`miniEuler.elf` SHA-256 `ffd454f4...786`；入口 `0x40200000` | PASS |
+| L8-02 双区 MMU 寄存器与页表布局 | QEMU 运行 3 s，打印 `SCTLR_EL1`/`TTBR0_EL1`/`TTBR1_EL1`/`TCR_EL1`/`MAIR_EL1` 与双表映射 | `M=1, C=1, I=1`；`T0SZ=T1SZ=25`（39 位 VA）；`TTBR0=0x40a00000`、`TTBR1=0x40a03000`；六段均映射为 L2 2 MiB Block | `SCTLR_EL1=0x00c5183d`，`TTBR0_EL1=0x40a00000`，`TTBR1_EL1=0x40a03000`，`TCR_EL1=0x00000000b5193519`，`MAIR_EL1=0xff440c0400`；页表池使用 `0x6000` 字节；低/高地址镜像（`0x711`）、GIC（`0x401`）、UART（`0x401`）均为 `type=1` | PASS |
+| L8-03 高低地址 `AT S1E1R` 与高地址串口切换 | 对低地址与 `0xffffff80...` 高地址共 10 个 VA 执行 `AT S1E1R`，读取指令别名，并切换串口输出至 `0xffffff8009000000` | 10 条翻译均 `F=0`、属性一致、高低地址指令字匹配、切换后任务通过高地址串口正常输出 | 10 条翻译全部 `F=0`（普通内存 `ATTR=0xff, SH=3`，设备内存 `ATTR=0x00, SH=0`）；`insn@low=0xa9ba7bf3 == insn@high`；串口切换 `0x09000000 (TTBR0) -> 0xffffff8009000000 (TTBR1)` 后任务与 `IDLE` 正常输出，`[L8-CHECK] ... -> PASS` | PASS |
+| L8-04 GDB 双页表内存核验 | `-S -s` 启动并在 `main` 断点读取 `TTBR0`（`0x40a00000`）与 `TTBR1`（`0x40a03000`）L1/L2 内存 | 两套 L1 各自指向对应 L2，L2 块描述符与物理地址一致 | `0x40a00000`: `0x40a02003, 0x40a01003`；`0x40a03000`: `0x40a05003, 0x40a04003`；`0x40a01000+8` / `0x40a04000+8`: `0x40200711..0x41000711`；`0x40a02240` / `0x40a05240`: `0x09000401` | PASS |
+
+## lab10：开启 MMU 的中断驱动 UART Shell
+
+- 基线对照现象（`logs/qemu_baseline.txt`）：启动后输出 `miniEuler #`，`top` 与两次 `tick`（`1641 -> 2366`）可执行，但输入 `topxxx` 被误当作 `top` 执行，且基线 `BL mmu_init` 被注释。
+- 完善后构建产物：`miniEuler.elf` SHA-256 `23597e07...ee5f`，入口 `0x40200000`；以下 17 项交互与 MMU 验证测试记录于 `qemu-work/lab10/logs/qemu_tests.txt`：
+
+| 用例 | 输入 / 条件 | 预期 | 实际输出 | 结论 |
+| :--- | :--- | :--- | :--- | :---: |
+| L10-01 基线 `top`、`tick` 与 `mmu` 状态 | 依次输入 `top\r`、`tick\r`、`tick\r`、`mmu\r` | 显示就绪任务表、Tick 单调递增，且确认 Shell 在 MMU 开启下运行 | `top` 输出 PID 1(63,4096) 与 PID 0(9,4096)；`tick` 输出 `1453 -> 2013`；`mmu` 输出 `SCTLR_EL1=0x00c5183d (M=1, C=1, I=1) TTBR0=0x40a00000 TCR=0x0000000080003520` | PASS |
+| L10-02 精确匹配与空行 | 输入 `topxxx\r` 与空行 `\r` | `topxxx` 不误触发 `top` 并提示未知命令；空行恢复提示符 | `topxxx` 输出 `Unknown command: topxxx`；空行直接换出 `miniEuler #` | PASS |
+| L10-03 CR/LF/CRLF、退格与方向键过滤 | 输入 `tick\r\n`、`top\r\n`、`help\n`、`toq\bx\x7fp\r`、`\x1b[A\x1b[Btop\r` | CRLF 不污染下条命令；纯 LF 可触发；退格后执行 `top`；方向键 ESC 序列不污染命令 | `tick` (`4247`)、`top`、`help` 均正常；`toq\bx\x7fp` 与 `\x1b[A\x1b[Btop` 均干净执行 `top` | PASS |
+| L10-04 长度边界（1 / 271 / 272） | 分别输入 `a\r`、271 个 `b`+`\r`、272 个 `c`+`\r` | 1 与 271 字符正常接收并判未知命令；272 字符触发超长保护且不溢出 | `a` -> `Unknown command: a`；271 个 `b` -> `Unknown command: bbb...`；272 个 `c` -> `Command too long (max 271 chars), ignored.` | PASS |
+| L10-05 突发输入与缓冲一致性 | 无间隔写入 400 个 `d`+`\r`，随后输入 `rxstat\r` 与 `tick\r` | 不死机、不丢中断、缓冲区与信号量计数保持一致 | 输出 `Command too long (max 271 chars), ignored.`；`rxstat` 输出 `UART RX ring overflow: 0`；后续 `tick` 正常返回 `12414` | PASS |
+
 ## Lab6 与 Lab7（任务调度与信号量）
 
 编译使用相同的课程镜像和工具链。运行使用 WSL Ubuntu 22.04 的 QEMU 6.2.0，机型参数与上文相同。每次运行在两个实验分别进入 `IDLE` 后由外部超时结束。
