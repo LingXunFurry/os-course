@@ -2,6 +2,8 @@
 
 记录各实验的测试输入、预期、实测输出与结论。详细文本日志保存在各自 `qemu-work/<lab>/logs/`（由 `.gitignore` 忽略，本地留存）。
 
+Lab 6、7 的[扩展实验与复现步骤](qemu-work/lab67-tests/README.md)包含任务状态、时间片轮转、信号量同步及修复前后的队列对照。
+
 ## 测试环境
 
 - 主机 / 容器：Windows x64 + Docker `os-course`（`swr.cn-north-4.myhuaweicloud.com/openeuler-embedded/uniproton:v004`，`sha256:f05285bc51f87ac545ed1f24e7c6196285ae62c837ce7ae4b48c2da866cf85fc`）

@@ -155,12 +155,13 @@ OsHwiDispatcher:
     add    x1, sp, #OS_FP_CONTEXT_SIZE
     bl     OsHwiDispatch
 
-    // The IRQ is already acknowledged. Save the interrupted task if needed.
+    // IRQ 处理完成后检查调度标志。无需切换时，直接恢复被打断的任务。
     ldr    x0, =g_uniFlag
     ldr    w0, [x0]
     tst    w0, #OS_FLG_TSK_REQ
     b.eq   OsContextLoad
 
+    // 保存旧任务的栈指针，后续才能从被打断的位置继续执行。
     ldr    x0, =g_runningTask
     ldr    x0, [x0]
     mov    x1, sp

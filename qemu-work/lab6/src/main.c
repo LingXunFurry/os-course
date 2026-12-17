@@ -6,6 +6,7 @@
 #include "prt_tick.h"
 #include "prt_typedef.h"
 
+/* 数值越小优先级越高。两个工作任务同级，验收任务的优先级更低。 */
 #define WORKER_PRIORITY 30U
 #define CHECK_PRIORITY  35U
 #define SLICES_PER_WORKER 3U
@@ -44,6 +45,7 @@ static U32 StartTask(TskEntryFunc entry, TskPrior priority, uintptr_t argument)
 
 static void RecordRun(U32 worker)
 {
+    /* 在关中断期间记录任务编号和 Tick，避免一次记录被切换打断。 */
     uintptr_t state = PRT_HwiLock();
     g_trace[g_traceCount].worker = worker;
     g_trace[g_traceCount].tick = PRT_TickGetCount();
@@ -51,7 +53,7 @@ static void RecordRun(U32 worker)
     PRT_HwiRestore(state);
 }
 
-/* Hold a different SIMD value in each CPU-bound worker across timer switches. */
+/* 两个任务在同一 SIMD 寄存器写不同值，忙等期间由 Tick 触发切换。 */
 static bool RunBusySlice(U64 signature)
 {
     U64 start = PRT_TickGetCount();
@@ -93,6 +95,7 @@ static void CheckSchedule(uintptr_t arg0, uintptr_t arg1, uintptr_t arg2, uintpt
     (void)arg1;
     (void)arg2;
     (void)arg3;
+    /* 验收任务统一打印已记录的轨迹，逐项检查轮转、优先级和现场恢复。 */
     bool priorityPassed = g_workerFinished[0] && g_workerFinished[1];
     bool orderPassed = g_traceCount == TRACE_LENGTH;
     for (U32 i = 0; i < g_traceCount; ++i) {

@@ -10,9 +10,7 @@ extern U64 g_timerFrequency;
 /* Tick计数 */
 OS_SEC_BSS U64 g_uniTicks; //src/core/kernel/sys/prt_sys.c
 
-/*
-* 描述：Tick中断的处理函数。扫描任务超时链表、扫描超时软件定时器、扫描TSKMON等。
-*/
+/* 每次定时器中断更新 Tick，检查当前任务的时间片，并重装定时器。 */
 OS_SEC_TEXT void OsTickDispatcher(void)
 {
     uintptr_t intSave;
