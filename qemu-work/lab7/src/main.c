@@ -19,6 +19,7 @@ extern U32 OsActivate(void);
 extern U32 OsTskInit(void);
 extern U32 OsSemInit(void);
 
+/* 空槽初始有两个，待消费的数据初始为零。 */
 static SemHandle g_emptySlots;
 static SemHandle g_filledSlots;
 static SemHandle g_counterGuard;
@@ -70,6 +71,7 @@ static void Produce(uintptr_t arg0, uintptr_t arg1, uintptr_t arg2, uintptr_t ar
     (void)arg1;
     (void)arg2;
     (void)arg3;
+    /* 先验证空信号量的两种错误返回，再进入正常生产流程。 */
     g_waitErrorsPassed =
         PRT_SemPend(g_filledSlots, 0) == OS_ERRNO_SEM_UNAVAILABLE &&
         PRT_SemPend(g_filledSlots, 1U) == OS_ERRNO_SEM_FUNC_NOT_SUPPORT;
@@ -79,6 +81,7 @@ static void Produce(uintptr_t arg0, uintptr_t arg1, uintptr_t arg2, uintptr_t ar
             g_producerWaiting = true;
             PRT_Printf("lab7: producer waits on full buffer\n");
         }
+        /* 先占一个空槽。写完数据后再通知消费者，避免读到未写入的槽位。 */
         if (!CheckStatus(PRT_SemPend(g_emptySlots, OS_WAIT_FOREVER), "pend empty slot")) {
             return;
         }
@@ -96,6 +99,7 @@ static void Consume(uintptr_t arg0, uintptr_t arg1, uintptr_t arg2, uintptr_t ar
     (void)arg1;
     (void)arg2;
     (void)arg3;
+    /* 首次得到执行时检查队列是否已满，验证生产者因无空槽让出 CPU。 */
     g_consumerSawFull = g_producerWaiting && g_produced == BUFFER_CAPACITY;
     for (U32 i = 0; i < ITEM_COUNT; ++i) {
         if (!CheckStatus(PRT_SemPend(g_filledSlots, OS_WAIT_FOREVER), "pend filled slot")) {
@@ -106,6 +110,7 @@ static void Consume(uintptr_t arg0, uintptr_t arg1, uintptr_t arg2, uintptr_t ar
             g_itemsInOrder = false;
         }
         ++g_consumed;
+        /* 取出并检查数据后释放空槽，等待空槽的生产者可以继续。 */
         if (!CheckStatus(PRT_SemPost(g_emptySlots), "post empty slot")) {
             return;
         }
@@ -121,6 +126,7 @@ static void CountWithGuard(uintptr_t worker, uintptr_t arg1, uintptr_t arg2, uin
         if (g_counterOwners != 0U) {
             g_counterContended = true;
         }
+        /* 初值为 1 的信号量保护计数器的读取、修改和写回。 */
         if (!CheckStatus(PRT_SemPend(g_counterGuard, OS_WAIT_FOREVER), "pend counter guard")) {
             return;
         }
@@ -131,7 +137,7 @@ static void CountWithGuard(uintptr_t worker, uintptr_t arg1, uintptr_t arg2, uin
         U32 previous = g_counter;
         U64 start = PRT_TickGetCount();
         while (PRT_TickGetCount() - start < OS_TSK_TIME_SLICE_TICKS + 2U) {
-            /* Keep the critical section open long enough for the peer to contend. */
+            /* 持有信号量超过一个时间片，让另一个任务有机会发起竞争。 */
         }
         g_counter = previous + 1U;
         --g_counterOwners;
@@ -152,6 +158,7 @@ static void Rendezvous(uintptr_t worker, uintptr_t arg1, uintptr_t arg2, uintptr
     if (worker == 1U) {
         g_firstWaited = g_arrived[peer] && !g_passedRendezvous[peer];
     }
+    /* 每个任务先发布自己的到达信号，再等待对方的到达信号。 */
     g_arrived[worker] = true;
     if (!CheckStatus(PRT_SemPost(g_arrival[worker]), "signal arrival")) {
         return;
@@ -168,6 +175,7 @@ static void CheckDemos(uintptr_t arg0, uintptr_t arg1, uintptr_t arg2, uintptr_t
     (void)arg1;
     (void)arg2;
     (void)arg3;
+    /* 除了最终数量，还检查队列阻塞、临界区竞争和会合顺序。 */
     bool bufferPassed = g_produced == ITEM_COUNT && g_consumed == ITEM_COUNT &&
         g_itemsInOrder && g_consumerSawFull;
     bool counterPassed = g_counter == 2U * COUNTER_ROUNDS && g_counterOwners == 0U &&

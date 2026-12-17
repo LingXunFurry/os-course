@@ -14,13 +14,13 @@ OS_SEC_TEXT void OsTskTimeSlice(void)
         return;
     }
 
+    /* 每个 Tick 扣减当前任务的剩余时间片，到零才尝试轮转。 */
     if (--g_sliceTicks != 0) {
         return;
     }
     g_sliceTicks = OS_TSK_TIME_SLICE_TICKS;
 
-    /* Priority still decides first. Moving the current task to the tail
-     * changes the order only among tasks that share its priority. */
+    /* 调度器仍先比较优先级。移到队尾只会改变同优先级任务的先后顺序。 */
     ListDelete(&RUNNING_TASK->pendList);
     ListTailAdd(&RUNNING_TASK->pendList, &g_runQueue);
     OsTskSchedule();
@@ -62,6 +62,7 @@ OS_SEC_L0_TEXT void OsMainSchedule(void)
         RUNNING_TASK->taskStatus &= ~OS_TSK_RUNNING;
         g_highestTask->taskStatus |= OS_TSK_RUNNING;
 
+        /* 切换到被选中的任务，从一个完整的时间片开始计时。 */
         RUNNING_TASK = g_highestTask;
         g_sliceTicks = OS_TSK_TIME_SLICE_TICKS;
     }

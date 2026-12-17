@@ -129,6 +129,7 @@ OS_SEC_L0_TEXT U32 PRT_SemPend(SemHandle semHandle, U32 timeout)
 
     runTsk = (struct TagTskCb *)RUNNING_TASK;
 
+    /* 仍有资源时直接扣减计数，调用者继续执行。 */
     if (OsSemPendNotNeedSche(semPended, runTsk) == TRUE) {
         OsIntRestore(intSave);
         return OS_OK;
@@ -144,7 +145,7 @@ OS_SEC_L0_TEXT U32 PRT_SemPend(SemHandle semHandle, U32 timeout)
         return OS_ERRNO_SEM_FUNC_NOT_SUPPORT;
     }
 
-    /* Only supported waits may remove the running task from the ready list. */
+    /* 只有支持的永久等待才会将当前任务移出就绪队列并放入等待队列。 */
     OsSemPendListPut(semPended, timeout);
     OsTskScheduleFastPs(intSave);
 
@@ -203,7 +204,7 @@ OS_SEC_L0_TEXT U32 PRT_SemPost(SemHandle semHandle)
         return OS_OK;
     }
 
-    /* 如果有任务阻塞在信号量上，就激活信号量阻塞队列上的首个任务 */
+    /* 有等待者时直接交给队首任务。无人等待时将资源计入信号量。 */
     if (!ListEmpty(&semPosted->semList)) {
         OsSemPostSchePre(semPosted);
         /* 相当于快速切换+中断恢复 */
